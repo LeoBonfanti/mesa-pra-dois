@@ -170,6 +170,7 @@ wss.on('connection', (ws) => {
       const r = GAMES[room.game].move(room.state, ws.seat, msg.move);
       if (r.error) return fail(r.error);
       room.state = r.state;
+      if (r.quiet) return;
       record(room);
       return broadcast(room);
     }

@@ -2,8 +2,8 @@
 
 Jogos de tabuleiro pra duas pessoas jogarem juntas, cada uma no seu celular, por link.
 
-Jogos: damas (regra brasileira), quatro em linha, jogo da velha, reversi, pontinhos,
-batalha naval, mancala e jogo da memória.
+Jogos: damas (regra brasileira), quatro em linha, Stop, jogo da velha, forca, reversi, pontinhos,
+batalha naval, pedra papel e tesoura, mancala e jogo da memória.
 
 - `public/games/`: regras de cada jogo (usadas pelo servidor e pelo navegador)
 - `public/ui/`: desenho de cada tabuleiro

@@ -316,3 +316,80 @@ input:focus { border-color: var(--mostarda); outline: none; }
 .card.got.p1 { box-shadow: inset 0 0 0 4px var(--p1); }
 .card.miss { box-shadow: inset 0 0 0 4px var(--mostarda); }
 @keyframes turn { from { transform: rotateY(90deg); } }
+
+/* ---------- textos auxiliares ---------- */
+.center { text-align: center; }
+.muted { color: var(--creme-2); }
+
+/* ---------- stop ---------- */
+.stop-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; line-height: 1.2; font-weight: 700; }
+.stop-head small { font-weight: 500; color: var(--creme-2); }
+.letter {
+  flex: none; width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center;
+  font-size: 2.6rem; font-weight: 800; background: var(--mostarda); color: #3a1d0c; box-shadow: 0 4px 0 #b27d18;
+}
+.stop-form { display: grid; gap: 8px; }
+.stop-field { display: grid; gap: 2px; font-weight: 700; color: var(--creme-2); }
+.stop-field input { padding: 10px 12px; }
+.stop-btn { margin-top: 14px; font-size: 1.6rem; letter-spacing: 0.04em; }
+.stop-btn:disabled, .btn:disabled { opacity: 0.45; cursor: default; }
+.review { background: var(--vinho-2); border-radius: 16px; padding: 6px 10px; margin-bottom: 14px; }
+.rv-row {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid var(--vinho-3);
+}
+.rv-row:last-child { border-bottom: 0; }
+.rv-top b, .rv-sum b { font-weight: 800; }
+.rv-sum { font-weight: 800; color: var(--mostarda); }
+.rv-cat { color: var(--creme-2); font-size: 0.9rem; line-height: 1.15; }
+.ans { overflow-wrap: anywhere; font-weight: 600; }
+.ans.bad { text-decoration: line-through; opacity: 0.5; }
+.rv-foe { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.chip-btn {
+  border: 0; border-radius: 999px; padding: 1px 10px; font-size: 0.85rem; font-weight: 700; cursor: pointer;
+  background: var(--feltro); color: var(--creme);
+}
+.chip-btn.off { background: var(--p0-d); }
+
+/* ---------- forca ---------- */
+.gallows { display: block; width: 70%; max-width: 260px; margin: 0 auto; }
+.gallows .wood line { stroke: var(--madeira); stroke-width: 7; stroke-linecap: round; }
+.gallows .body * { stroke: var(--creme); stroke-width: 5; fill: none; stroke-linecap: round; }
+.word { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 12px 0; }
+.slot {
+  width: 30px; height: 40px; border-bottom: 4px solid var(--creme-2); display: grid; place-items: center;
+  font-size: 1.6rem; font-weight: 800;
+}
+.slot.on { border-color: var(--mostarda); }
+.slot.sep { border: 0; }
+.gap { width: 16px; }
+.keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 10px; }
+.key {
+  border: 0; border-radius: 10px; padding: 10px 0; font-weight: 800; font-size: 1.1rem; cursor: pointer;
+  background: var(--vinho-3); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+.key:disabled { cursor: default; opacity: 0.55; box-shadow: none; }
+.key.hit { background: var(--feltro); opacity: 1; }
+.key.miss { background: transparent; text-decoration: line-through; }
+.forca-pick { display: grid; gap: 10px; }
+
+/* ---------- pedra, papel e tesoura ---------- */
+.jkp-score { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 3rem; font-weight: 800; }
+.jkp-score small { font-size: 1rem; color: var(--creme-2); }
+.jkp-score .p0 { color: var(--p0); }
+.jkp-score .p1 { color: var(--p1); }
+.jkp-last {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--vinho-2);
+  border-radius: 16px; padding: 10px 16px; margin: 8px 0 16px; animation: pop 0.25s ease-out;
+}
+.jkp-last span { display: flex; flex-direction: column; align-items: center; font-size: 2.4rem; line-height: 1.1; }
+.jkp-last small { font-size: 0.85rem; color: var(--creme-2); max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jkp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.hand {
+  border: 0; border-radius: 20px; padding: 16px 0 8px; background: var(--vinho-2); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; font-size: 3rem; line-height: 1.1;
+  box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.3);
+}
+.hand small { font-size: 0.95rem; color: var(--creme-2); }
+.hand:disabled { cursor: default; opacity: 0.5; }
+.hand.chosen { opacity: 1; box-shadow: 0 0 0 3px var(--me); }

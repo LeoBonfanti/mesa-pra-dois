@@ -97,8 +97,7 @@ for (const G of GAME_LIST) {
       let s = G.init(n % 2);
       let steps = 0;
       while (s.winner === null) {
-        const seats = G.id === 'naval' && s.phase === 'setup' ? [0, 1].filter((x) => !s.ready[x]) : [s.turn];
-        const seat = seats[0];
+        const seat = G.simultaneous || G.id === 'naval' ? [0, 1].find((x) => G.moves(s, x).length) : s.turn;
         const ms = G.moves(s, seat);
         assert.ok(ms.length > 0, `${G.id} sem jogadas`);
         const r = G.move(s, seat, ms[Math.floor(Math.random() * ms.length)]);
@@ -109,3 +108,32 @@ for (const G of GAME_LIST) {
     }
   });
 }
+
+test('stop: igual vale 5, diferente 10, recusada 0, letra errada 0', () => {
+  const G = GAMES.stop;
+  let s = G.init(0, () => 0);
+  const L = s.letter;
+  const [c1, c2, c3, c4] = s.cats;
+  const a0 = Object.fromEntries(s.cats.map((c) => [c, L + 'xx']));
+  a0[c1] = L + 'igual';
+  const a1 = { [c1]: L + 'ígual', [c2]: L + 'outra', [c3]: 'Zerrada', [c4]: L + 'recusar' };
+  s = G.move(s, 1, { type: 'save', answers: a1 }).state;
+  assert.equal(G.view(s, 0).answers[1][c2], undefined, 'esconde respostas dela durante a rodada');
+  s = G.move(s, 0, { type: 'stop', answers: a0 }).state;
+  s = G.move(s, 0, { type: 'reject', cat: c4, on: true }).state;
+  s = G.move(s, 0, { type: 'ok' }).state;
+  s = G.move(s, 1, { type: 'ok' }).state;
+  assert.deepEqual(s.history[0].pts, [5 + 10 * 5, 5 + 10]);
+  assert.equal(s.round, 2);
+});
+
+test('forca: quem adivinha não vê a palavra', () => {
+  const G = GAMES.forca;
+  let s = G.init(0);
+  s = G.move(s, 0, { word: 'Jacaré', hint: 'bicho' }).state;
+  const v = G.view(s, 1);
+  assert.equal(v.word, null);
+  assert.ok(!JSON.stringify(v.masked).includes('J'));
+  s = G.move(s, 1, { letter: 'e' }).state;
+  assert.equal(G.view(s, 1).masked[5], 'É');
+});

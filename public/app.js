@@ -125,6 +125,7 @@ function isMyTurn() {
   const v = r.view;
   if (v.winner !== null) return false;
   if (r.game === 'naval' && v.phase === 'setup') return !v.ready[r.you];
+  if (GAMES[r.game].simultaneous) return GAMES[r.game].moves(v, r.you).length > 0;
   return v.turn === r.you;
 }
 
@@ -169,6 +170,19 @@ const newCode = () => {
 
 // ---------- telas ----------
 function render() {
+  const a = document.activeElement;
+  const keep = a && a.id && a.tagName === 'INPUT' ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+  draw();
+  if (keep) {
+    const el = document.getElementById(keep.id);
+    if (el && el !== document.activeElement) {
+      el.focus({ preventScroll: true });
+      try { el.setSelectionRange(keep.s, keep.e); } catch {}
+    }
+  }
+}
+
+function draw() {
   document.body.dataset.me = me() ?? '';
   document.body.classList.toggle('my-turn', isMyTurn());
   if (!state.code) return renderHome();
@@ -185,7 +199,7 @@ function renderHome() {
         <span class="chip c0"></span><span class="chip c1"></span><span class="chip c0 small"></span>
       </div>
       <h1>Mesa pra Dois</h1>
-      <p class="lead">Damas, quatro em linha, batalha naval e mais. Cada um no seu celular, jogando junto.</p>
+      <p class="lead">Damas, Stop, batalha naval, forca e mais. Cada um no seu celular, jogando junto.</p>
       <label class="field">Seu nome
         <input id="name" maxlength="20" autocomplete="nickname" placeholder="Seu apelido" value="${esc(store.get('name') || '')}" />
       </label>
@@ -264,7 +278,8 @@ function playersBar() {
   const seats = me() === 1 ? [1, 0] : [0, 1];
   return seats.map((s) => {
     const p = r.players[s];
-    const turn = r.view && r.view.winner === null && r.view.turn === s && bothIn() && !(r.game === 'naval' && r.view.phase === 'setup');
+    const turn = r.view && r.view.winner === null && r.view.turn === s && bothIn() &&
+      !(r.game === 'naval' && r.view.phase === 'setup') && !GAMES[r.game].simultaneous;
     return `<div class="player p${s} ${turn ? 'turn' : ''}">
       <span class="dot ${p && p.online ? 'on' : ''}"></span>
       <span class="pn">${p ? esc(s === me() ? `${p.name} (você)` : p.name) : 'Cadeira vazia'}</span>

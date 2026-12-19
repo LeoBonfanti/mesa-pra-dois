@@ -5,6 +5,9 @@ import { legalMoves as reversiMoves, count as reversiCount } from '../games/reve
 import { N as DOTS } from '../games/pontinhos.js';
 import { SIZE, randomFleet, shipCells, SHIP_NAMES } from '../games/naval.js';
 import { pitIndex, store } from '../games/mancala.js';
+import { ROUNDS as STOP_ROUNDS, norm, valid as stopValid, roundPoints } from '../games/stop.js';
+import { MAX_ERRORS } from '../games/forca.js';
+import { OPTIONS as JKP, TARGET as JKP_TARGET } from '../games/jokenpo.js';
 
 const eq = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 const has = (list, p) => list.some((x) => eq(x, p));
@@ -297,4 +300,173 @@ function memoria(el, ctx) {
   return { note };
 }
 
-export const RENDERERS = { damas, quatro, velha, reversi, pontinhos, naval, mancala, memoria };
+// ---------------- Stop ----------------
+let sDraft = { key: null, answers: {} }, sTimer = null;
+function stop(el, ctx) {
+  const v = ctx.view;
+  const you = ctx.you ?? 0, foe = 1 - you;
+  const foeName = esc(ctx.name(foe));
+  const key = `${ctx.round}-${v.round}`;
+  if (sDraft.key !== key) sDraft = { key, answers: { ...(v.answers[you] || {}) } };
+  const totals = tally(ctx, v.points[0], v.points[1]) + ' pontos';
+
+  if (v.phase === 'write') {
+    const full = () => v.cats.every((c) => norm(sDraft.answers[c]).length > 1);
+    el.innerHTML = `
+      <div class="stop-head"><span class="letter">${v.letter}</span>
+        <span>Rodada ${v.round} de ${STOP_ROUNDS}<br><small>Tudo começando com ${v.letter}</small></span></div>
+      <div class="stop-form">${v.cats.map((c, i) => `
+        <label class="stop-field"><span>${esc(c)}</span>
+          <input id="stop-${i}" data-cat="${esc(c)}" autocomplete="off" autocapitalize="words" maxlength="40"
+            value="${esc(sDraft.answers[c] || '')}" ${ctx.you === null ? 'disabled' : ''} /></label>`).join('')}
+      </div>
+      ${ctx.you === null ? '' : `<button class="btn primary big stop-btn" id="stopbtn" ${full() ? '' : 'disabled'}>STOP!</button>`}`;
+    const btn = el.querySelector('#stopbtn');
+    el.querySelectorAll('input[data-cat]').forEach((inp) => {
+      inp.oninput = () => {
+        sDraft.answers[inp.dataset.cat] = inp.value;
+        if (btn) btn.disabled = !full();
+        clearTimeout(sTimer);
+        sTimer = setTimeout(() => ctx.send({ type: 'save', answers: sDraft.answers }), 500);
+      };
+    });
+    if (btn) btn.onclick = () => { clearTimeout(sTimer); ctx.send({ type: 'stop', answers: sDraft.answers }); };
+    return { status: `Letra ${v.letter}: preencha tudo e peça STOP`, note: totals };
+  }
+
+  if (v.phase === 'review') {
+    const pts = roundPoints(v);
+    const cell = (seat, c) => {
+      const a = v.answers[seat][c] || '';
+      const ok = stopValid(v, seat, c);
+      return `<span class="ans ${ok ? '' : 'bad'}">${a ? esc(a) : '—'}</span>`;
+    };
+    el.innerHTML = `
+      <div class="stop-head"><span class="letter">${v.letter}</span>
+        <span>Rodada ${v.round} de ${STOP_ROUNDS}<br><small>Toque em "vale" pra recusar uma resposta dela que não vale</small></span></div>
+      <div class="review">
+        <div class="rv-row rv-top"><span></span><b>Você</b><b>${foeName}</b></div>
+        ${v.cats.map((c) => {
+          const rejected = !!v.rejects[you][c];
+          const foeAns = norm(v.answers[foe][c]);
+          return `<div class="rv-row"><span class="rv-cat">${esc(c)}</span>${cell(you, c)}
+            <span class="rv-foe">${cell(foe, c)}${foeAns.length > 1 && foeAns[0] === norm(v.letter) && ctx.you !== null
+              ? `<button class="chip-btn ${rejected ? 'off' : ''}" data-cat="${esc(c)}" data-on="${rejected ? 0 : 1}">${rejected ? 'não vale' : 'vale'}</button>` : ''}</span></div>`;
+        }).join('')}
+        <div class="rv-row rv-sum"><span>Rodada</span><b>${pts[you]}</b><b>${pts[foe]}</b></div>
+      </div>
+      ${ctx.you === null ? '' : v.ok[you]
+        ? `<p class="center muted">Esperando ${foeName} conferir</p>`
+        : `<button class="btn primary big" id="okbtn">Conferi, somar pontos</button>`}`;
+    el.querySelectorAll('.chip-btn').forEach((b) => (b.onclick = () =>
+      ctx.send({ type: 'reject', cat: b.dataset.cat, on: b.dataset.on === '1' })));
+    const ok = el.querySelector('#okbtn');
+    if (ok) ok.onclick = () => ctx.send({ type: 'ok' });
+    const who = v.stoppedBy === you ? 'Você pediu STOP' : `${foeName} pediu STOP`;
+    return { status: `${who}!`, note: 'Resposta igual vale 5, diferente vale 10. ' + totals };
+  }
+
+  el.innerHTML = `<div class="review">
+    <div class="rv-row rv-top"><span>Letra</span><b>Você</b><b>${foeName}</b></div>
+    ${v.history.map((h) => `<div class="rv-row"><span class="rv-cat">${h.letter}</span><b>${h.pts[you]}</b><b>${h.pts[foe]}</b></div>`).join('')}
+    <div class="rv-row rv-sum"><span>Total</span><b>${v.points[you]}</b><b>${v.points[foe]}</b></div></div>`;
+  return { note: totals };
+}
+
+// ---------------- Forca ----------------
+let fDraft = '';
+function gallows(errors) {
+  const parts = [
+    '<circle cx="140" cy="62" r="16"/>',
+    '<line x1="140" y1="78" x2="140" y2="128"/>',
+    '<line x1="140" y1="90" x2="118" y2="112"/>',
+    '<line x1="140" y1="90" x2="162" y2="112"/>',
+    '<line x1="140" y1="128" x2="122" y2="158"/>',
+    '<line x1="140" y1="128" x2="158" y2="158"/>',
+  ];
+  return `<svg class="gallows" viewBox="0 0 220 180" aria-label="${errors} de ${MAX_ERRORS} erros">
+    <g class="wood"><line x1="30" y1="172" x2="190" y2="172"/><line x1="70" y1="172" x2="70" y2="14"/>
+    <line x1="66" y1="16" x2="144" y2="16"/><line x1="140" y1="16" x2="140" y2="44"/></g>
+    <g class="body">${parts.slice(0, errors).join('')}</g></svg>`;
+}
+function forca(el, ctx) {
+  const v = ctx.view;
+  const you = ctx.you ?? 0;
+  const chooserName = v.chooser === you ? 'Você' : esc(ctx.name(v.chooser));
+  let reveal = '';
+  if (v.reveal) {
+    const who = v.reveal.guesser === you ? 'Você' : esc(ctx.name(v.reveal.guesser));
+    reveal = `A palavra era ${esc(v.reveal.word)}. ${who} ${v.reveal.solved ? 'acertou' : 'não acertou'}.`;
+  }
+  if (v.phase === 'pick') {
+    if (v.chooser === you && ctx.you !== null) {
+      el.innerHTML = `
+        <form class="forca-pick" id="fp">
+          <label class="field">Palavra secreta<input id="fw" maxlength="24" autocomplete="off" value="${esc(fDraft)}" /></label>
+          <label class="field">Dica (opcional)<input id="fh" maxlength="40" autocomplete="off" placeholder="Ex.: fruta" /></label>
+          <button class="btn primary big">Esconder palavra</button>
+        </form>`;
+      el.querySelector('#fw').oninput = (e) => (fDraft = e.target.value);
+      el.querySelector('#fp').onsubmit = (e) => {
+        e.preventDefault();
+        ctx.send({ word: el.querySelector('#fw').value, hint: el.querySelector('#fh').value });
+        fDraft = '';
+      };
+      return { status: `Escolha uma palavra pra ${esc(ctx.name(1 - you))}`, note: reveal };
+    }
+    el.innerHTML = gallows(0);
+    return { status: `${chooserName} tá escolhendo a palavra`, note: reveal };
+  }
+  if (v.phase === 'done') {
+    el.innerHTML = gallows(v.results[you] ? v.results[you].errors : 0);
+    const line = (seat) => {
+      const r = v.results[seat];
+      return `${seat === you ? 'Você' : esc(ctx.name(seat))}: ${r.solved ? `acertou ${esc(r.word)} com ${r.errors} erro${r.errors === 1 ? '' : 's'}` : `não acertou ${esc(r.word)}`}`;
+    };
+    return { note: `${line(you)}. ${line(1 - you)}.` };
+  }
+  const guesser = v.chooser === you ? 1 - you : you;
+  const slots = v.masked.map((ch) => ch === ' ' ? '<span class="gap"></span>'
+    : ch === '-' ? '<span class="slot sep">-</span>'
+    : `<span class="slot ${ch ? 'on' : ''}">${ch ? esc(ch) : ''}</span>`).join('');
+  const keys = [...'abcdefghijklmnopqrstuvwxyz'].map((l) => {
+    const used = v.guessed.includes(l);
+    const hit = used && v.masked.some((ch) => ch && ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === l);
+    return `<button class="key ${used ? (hit ? 'hit' : 'miss') : ''}" data-l="${l}" ${used || !ctx.isMyTurn ? 'disabled' : ''}>${l.toUpperCase()}</button>`;
+  }).join('');
+  el.innerHTML = `${gallows(v.errors)}
+    <div class="word">${slots}</div>
+    ${v.hint ? `<p class="center muted">Dica: ${esc(v.hint)}</p>` : ''}
+    <div class="keys">${keys}</div>`;
+  el.querySelectorAll('.key').forEach((b) => (b.onclick = () => ctx.send({ letter: b.dataset.l })));
+  const left = MAX_ERRORS - v.errors;
+  const status = guesser === you && ctx.you !== null ? 'Sua vez de chutar letras' : `${esc(ctx.name(guesser))} tá chutando`;
+  return { status, note: `${left} erro${left === 1 ? '' : 's'} sobrando. ${reveal}` };
+}
+
+// ---------------- Pedra, papel e tesoura ----------------
+const HAND = { pedra: '✊', papel: '✋', tesoura: '✌️' };
+function jokenpo(el, ctx) {
+  const v = ctx.view;
+  const you = ctx.you ?? 0, foe = 1 - you;
+  const foeName = esc(ctx.name(foe));
+  const last = v.history[v.history.length - 1];
+  let result = '';
+  if (last) {
+    const msg = last.w === null ? 'Empatou essa' : last.w === you ? 'Ponto seu!' : `Ponto de ${foeName}`;
+    result = `<div class="jkp-last"><span>${HAND[last.c[you]]}<small>Você</small></span><b>${msg}</b><span>${HAND[last.c[foe]]}<small>${foeName}</small></span></div>`;
+  }
+  const mine = v.choice[you];
+  el.innerHTML = `
+    <div class="jkp-score"><span class="p${you}">${v.wins[you]}</span><small>até ${JKP_TARGET}</small><span class="p${foe}">${v.wins[foe]}</span></div>
+    ${result}
+    <div class="jkp">${JKP.map((o) => `<button class="hand ${mine === o ? 'chosen' : ''}" data-o="${o}"
+      ${mine || v.winner !== null || ctx.you === null ? 'disabled' : ''} aria-label="${o}">${HAND[o]}<small>${o}</small></button>`).join('')}</div>`;
+  el.querySelectorAll('.hand').forEach((b) => (b.onclick = () => ctx.send({ pick: b.dataset.o })));
+  if (v.winner !== null) return {};
+  const status = mine ? `Esperando ${foeName}` : 'Escolha a sua';
+  const note = v.foeReady && !mine ? `${foeName} já escolheu.` : '';
+  return { status, note };
+}
+
+export const RENDERERS = { damas, quatro, velha, reversi, pontinhos, naval, mancala, memoria, stop, forca, jokenpo };

@@ -31,8 +31,9 @@ function pick(game, v, seat) {
       if (!v.theirs.shots.some((s) => s.r === r && s.c === c)) free.push({ type: 'shoot', r, c });
     return free[Math.floor(Math.random() * free.length)];
   }
-  if (v.turn !== seat) return null;
+  if (!GAMES[game].simultaneous && v.turn !== seat) return null;
   const ms = GAMES[game].moves(v, seat);
+  if (!ms.length) return null;
   return ms[Math.floor(Math.random() * ms.length)];
 }
 
