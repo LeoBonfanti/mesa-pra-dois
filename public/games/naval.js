@@ -123,7 +123,7 @@ export default {
   id: 'naval',
   name: 'Batalha naval',
   icon: '⚓',
-  blurb: 'Esconda sua frota e caça a dela, tiro a tiro.',
+  blurb: 'Esconda sua frota e ache a do outro, tiro a tiro.',
   init: (first) => ({
     phase: 'setup', ready: [false, false], ships: [null, null], shots: [[], []],
     turn: first, winner: null, last: null,

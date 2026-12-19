@@ -343,7 +343,7 @@ function stop(el, ctx) {
     };
     el.innerHTML = `
       <div class="stop-head"><span class="letter">${v.letter}</span>
-        <span>Rodada ${v.round} de ${STOP_ROUNDS}<br><small>Toque em "vale" pra recusar uma resposta dela que não vale</small></span></div>
+        <span>Rodada ${v.round} de ${STOP_ROUNDS}<br><small>Toque em "vale" se uma resposta de ${foeName} não valer</small></span></div>
       <div class="review">
         <div class="rv-row rv-top"><span></span><b>Você</b><b>${foeName}</b></div>
         ${v.cats.map((c) => {

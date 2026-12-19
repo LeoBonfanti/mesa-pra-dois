@@ -1,4 +1,4 @@
-// Reversi: cerca as peças dela pra virar pra sua cor.
+// Reversi: cerca as peças do outro pra virar pra sua cor.
 import { clone, grid, err, checkTurn } from './util.js';
 
 const N = 8;
@@ -59,7 +59,7 @@ export default {
   id: 'reversi',
   name: 'Reversi',
   icon: '◐',
-  blurb: 'Cerque as peças dela e vire tudo pra sua cor.',
+  blurb: 'Cerque as peças do outro e vire tudo pra sua cor.',
   init,
   move,
   view: (s) => s,

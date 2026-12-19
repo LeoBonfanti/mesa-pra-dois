@@ -69,6 +69,7 @@ function httpBase() {
 
 function connect() {
   if (!state.code) return;
+  if (state.mode === 'ws' && (store.get('pollUntil') || 0) > Date.now()) state.mode = 'poll';
   if (state.mode === 'poll') return startPolling();
   if (state.ws) { state.ws.onclose = null; state.ws.close(); }
   state.status = 'connecting';
@@ -95,6 +96,7 @@ function connect() {
     state.lastClose = ev.code;
     if (!opened && ++state.wsFails >= 2) {
       state.mode = 'poll';
+      store.set('pollUntil', Date.now() + 3600 * 1000);
       state.ws = null;
       return startPolling();
     }
@@ -405,7 +407,7 @@ function renderRoom() {
           <h2>${G.name}</h2>
           <button class="btn small ghost" id="switch">Trocar jogo</button>
         </div>
-        <p class="score">${esc(scoreLine(G.id)) || `Quem começou: ${esc(label(r.first))}`}</p>
+        <p class="score">${esc(scoreLine(G.id)) || (G.simultaneous ? '' : `Quem começou: ${esc(label(r.first))}`)}</p>
         <p class="status ${isMyTurn() ? 'mine' : ''}" id="status"></p>
         <p class="note" id="note"></p>
         <div class="board-wrap" id="board"></div>
@@ -425,7 +427,7 @@ function renderRoom() {
     ${r.you === null ? `<div class="banner">Essa mesa já tem dois jogadores. Você tá só assistindo.</div>` : ''}
     ${inviteNeeded ? `
       <section class="invite">
-        <p>Manda o link da mesa pra ela entrar. Depois é só abrir o mesmo link sempre que quiserem jogar.</p>
+        <p>Manda o link da mesa pra outra pessoa entrar. Depois é só abrir o mesmo link sempre que quiserem jogar.</p>
         <div class="invite-btns">
           <button class="btn primary" id="share2">Compartilhar link</button>
           <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Bora jogar? Entra na minha mesa: ' + shareLink())}">WhatsApp</a>
