@@ -20,6 +20,10 @@ const MIME = {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/stats') {
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+    return res.end(JSON.stringify({ conexoes: wss.clients.size, mesas: rooms.size, upgrades }));
+  }
   if (url.pathname === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
     return res.end('ok');
@@ -36,6 +40,8 @@ const server = http.createServer((req, res) => {
 });
 
 const rooms = new Map();
+let upgrades = 0;
+server.on('upgrade', () => upgrades++);
 
 function getRoom(code) {
   let room = rooms.get(code);

@@ -6,9 +6,12 @@ const BACKEND_HOST = 'mesa-pra-dois.onrender.com';
 const EMOJIS = ['💖', '😂', '😘', '👏', '🤔', '😤', '🔥', '😴'];
 
 const $app = document.getElementById('app');
+// ?perfil=x separa os dados salvos, pra testar dois jogadores no mesmo navegador
+const PERFIL = (new URLSearchParams(location.search).get('perfil') || '').replace(/[^a-z0-9]/gi, '').slice(0, 8);
+const PREFIX = 'mpd_' + (PERFIL ? PERFIL + '_' : '');
 const store = {
-  get: (k, d = null) => { try { return JSON.parse(localStorage.getItem('mpd_' + k)) ?? d; } catch { return d; } },
-  set: (k, v) => { try { localStorage.setItem('mpd_' + k, JSON.stringify(v)); } catch {} },
+  get: (k, d = null) => { try { return JSON.parse(localStorage.getItem(PREFIX + k)) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(PREFIX + k, JSON.stringify(v)); } catch {} },
 };
 
 const uid = () =>
@@ -77,7 +80,9 @@ function connect() {
     else if (msg.t === 'error') toast(msg.msg);
     else if (msg.t === 'emoji') floatEmoji(msg.e, msg.seat);
   };
-  ws.onclose = () => {
+  ws.onerror = () => { state.lastError = 'erro na conexão (' + wsUrl() + ')'; };
+  ws.onclose = (ev) => {
+    state.lastClose = ev.code;
     state.status = 'connecting';
     render();
     const wait = Math.min(1000 * 2 ** state.retry++, 5000);
@@ -143,7 +148,7 @@ async function share() {
 function goRoom(code) {
   state.code = code;
   state.room = null;
-  history.replaceState(null, '', '?mesa=' + code);
+  history.replaceState(null, '', '?mesa=' + code + (PERFIL ? '&perfil=' + PERFIL : ''));
   connect();
 }
 
@@ -240,6 +245,7 @@ function renderConnecting() {
       <div class="spinner" aria-hidden="true"><span class="chip c0"></span><span class="chip c1"></span></div>
       <h1 class="small">Arrumando a mesa…</h1>
       <p class="lead">${slow ? 'O servidor tava dormindo. Na primeira vez do dia ele leva até 1 minuto pra acordar.' : 'Conectando'}</p>
+      ${state.lastClose ? `<p class="note">Tentando de novo (código ${state.lastClose})</p>` : ''}
       <button class="btn ghost" id="home">Voltar</button>
     </main>`;
   document.getElementById('home').onclick = goHome;
