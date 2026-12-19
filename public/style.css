@@ -436,3 +436,5 @@ input:focus { border-color: var(--mostarda); outline: none; }
 .cover-chip.p0 { background: var(--p0); }
 .cover-chip.p1 { background: var(--p1); }
 .pass-btn { margin-top: 16px; }
+
+#lf, #nf { display: grid; gap: 10px; }

@@ -569,7 +569,7 @@ function refreshLocal() {
   const you = localViewer();
   state.room = {
     code: null, you, round: L.round, first: L.first, game: L.game, scores: L.scores,
-    players: L.names.map((n) => ({ name: n, online: false })),
+    players: L.names.map((n) => ({ name: n, online: true })),
     view: G ? G.view(L.state, you) : null,
   };
   const turnKey = `${L.round}-${localActor()}-${L.covering}`;
