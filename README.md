@@ -1,0 +1,17 @@
+# Mesa pra Dois
+
+Jogos de tabuleiro pra duas pessoas jogarem juntas, cada uma no seu celular, por link.
+
+Jogos: damas (regra brasileira), quatro em linha, jogo da velha, reversi, pontinhos,
+batalha naval, mancala e jogo da memória.
+
+- `public/games/`: regras de cada jogo (usadas pelo servidor e pelo navegador)
+- `public/ui/`: desenho de cada tabuleiro
+- `server.js`: servidor Node com WebSocket; guarda as mesas em memória
+
+```
+npm install
+npm start          # http://localhost:3000
+npm test           # regras
+node test/e2e.mjs ws://localhost:3000/ws   # dois clientes jogam uma partida de cada jogo
+```

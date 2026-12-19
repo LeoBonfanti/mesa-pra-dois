@@ -1,0 +1,9 @@
+{
+  "name": "Mesa pra Dois",
+  "short_name": "Mesa pra Dois",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#2a1420",
+  "theme_color": "#2a1420",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
