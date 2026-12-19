@@ -393,3 +393,46 @@ input:focus { border-color: var(--mostarda); outline: none; }
 .hand small { font-size: 0.95rem; color: var(--creme-2); }
 .hand:disabled { cursor: default; opacity: 0.5; }
 .hand.chosen { opacity: 1; box-shadow: 0 0 0 3px var(--me); }
+
+/* ---------- conversa ---------- */
+.emojis .chat-btn { position: relative; margin-right: 4px; border-right: 1px solid var(--vinho-3); border-radius: 10px 0 0 10px; padding-right: 10px; }
+.badge {
+  position: absolute; top: 0; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--mostarda); color: #3a1d0c; font-size: 0.75rem; font-weight: 800; line-height: 18px; text-align: center;
+}
+.chat {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 15;
+  width: min(540px, 100%); height: min(70dvh, 560px); display: flex; flex-direction: column;
+  background: var(--vinho-2); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+  padding-bottom: env(safe-area-inset-bottom); animation: sheet 0.22s ease-out;
+}
+.chat[hidden] { display: none; }
+@keyframes sheet { from { transform: translate(-50%, 40px); opacity: 0; } }
+.chat-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 6px; font-size: 1.2rem; }
+.icon-btn.small { width: 34px; height: 34px; font-size: 1rem; background: var(--vinho-3); }
+.chat-list { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 6px 14px; display: flex; flex-direction: column; gap: 8px; }
+.msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 82%; }
+.msg.mine { align-self: flex-end; align-items: flex-end; }
+.bubble {
+  padding: 8px 12px; border-radius: 16px 16px 16px 4px; line-height: 1.3; overflow-wrap: anywhere;
+  background: var(--vinho-3);
+}
+.msg.p0 .bubble { box-shadow: inset 3px 0 0 var(--p0); }
+.msg.p1 .bubble { box-shadow: inset 3px 0 0 var(--p1); }
+.msg.mine .bubble { border-radius: 16px 16px 4px 16px; background: var(--me); color: #1d0e15; box-shadow: none; }
+.msg small { color: var(--creme-2); font-size: 0.75rem; margin: 2px 4px 0; }
+.chat-empty { color: var(--creme-2); text-align: center; margin: auto 0; }
+.chat-form { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--vinho-3); }
+.chat-form input { flex: 1; min-width: 0; padding: 10px 12px; }
+
+/* ---------- mesmo celular ---------- */
+.game-card:disabled { opacity: 0.45; cursor: default; }
+.cover {
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  background: var(--vinho-2); border-radius: 22px; padding: 28px 18px; font-size: 1.15rem; line-height: 1.35;
+}
+.cover p { margin: 0; }
+.cover-chip { width: 64px; height: 64px; border-radius: 50%; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.25); }
+.cover-chip.p0 { background: var(--p0); }
+.cover-chip.p1 { background: var(--p1); }
+.pass-btn { margin-top: 16px; }

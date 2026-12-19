@@ -24,7 +24,7 @@ function damas(el, ctx) {
   const v = ctx.view;
   const key = JSON.stringify([ctx.round, v.last, v.turn]);
   if (key !== dKey) { dKey = key; dSel = null; }
-  const flip = ctx.you === 1;
+  const flip = ctx.you === 1 && !ctx.local;
   const legal = ctx.isMyTurn ? damasMoves(v, ctx.you) : [];
   const capture = legal.length > 0 && legal[0].caps.length > 0;
   const cand = dSel
@@ -181,7 +181,7 @@ function navalGrid(cls, cellFn) {
 }
 function naval(el, ctx) {
   const v = ctx.view;
-  if (nRound !== ctx.round) { nRound = ctx.round; nDraft = null; }
+  if (nRound !== `${ctx.round}-${ctx.you}`) { nRound = `${ctx.round}-${ctx.you}`; nDraft = null; }
   const you = ctx.you ?? 0;
   const foe = 1 - you;
   const foeName = esc(ctx.name(foe));
@@ -271,7 +271,7 @@ function mancala(el, ctx) {
       <div class="rows"><div class="prow">${foeRow}</div><div class="prow">${mineRow}</div></div>
       <span class="store p${you}">${seeds(v.pits[store(you)])}</span>
     </div>
-    <p class="sea-label center">Suas casas embaixo. Seu depósito fica à direita.</p>`;
+    <p class="sea-label center">${ctx.local ? `Casas de ${esc(ctx.name(you))} embaixo, depósito à direita.` : 'Suas casas embaixo. Seu depósito fica à direita.'}</p>`;
   el.querySelectorAll('.pit[data-i]').forEach((b) => (b.onclick = () => ctx.send({ i: +b.dataset.i })));
   let note = tally(ctx, v.pits[6], v.pits[13]) + ' no depósito';
   if (v.last && v.winner === null) {

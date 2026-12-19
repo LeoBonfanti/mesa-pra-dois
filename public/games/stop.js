@@ -123,6 +123,7 @@ export default {
   name: 'Stop',
   icon: 'A',
   blurb: 'Letra sorteada, seis categorias. Quem terminar grita STOP.',
+  local: false,
   init: (first, rand = Math.random) => {
     const s = { round: 1, used: [], points: [0, 0], history: [], turn: null, first, winner: null };
     newRound(s, rand);

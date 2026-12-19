@@ -32,7 +32,7 @@ function getRoom(code) {
       conns: new Set(), // WebSockets abertos
       polls: new Map(), // clientId -> último pedido no modo sem WebSocket
       waiting: new Set(), // pedidos esperando novidade
-      version: 0, emojis: [], touched: Date.now(),
+      version: 0, emojis: [], chat: [], touched: Date.now(),
     };
     rooms.set(code, room);
   }
@@ -61,6 +61,7 @@ function roomView(room, seat) {
     first: room.first,
     round: room.round,
     view: G && room.state ? G.view(room.state, seat) : null,
+    chat: room.chat,
   };
 }
 
@@ -82,6 +83,14 @@ function record(room) {
 }
 
 const cleanName = (n) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 20) || 'Alguém';
+
+const cleanText = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+function validChat(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(-60).filter((m) => m && (m.seat === 0 || m.seat === 1) && cleanText(m.text) && Number.isFinite(m.at))
+    .map((m) => ({ id: String(m.id || '').slice(0, 40) || Math.random().toString(36).slice(2), seat: m.seat, text: cleanText(m.text), at: m.at }));
+}
 
 function validScores(s) {
   if (!s || typeof s !== 'object') return null;
@@ -107,6 +116,7 @@ function join(msg) {
   if (room.fresh) {
     const saved = validScores(msg.savedScores);
     if (saved) room.scores = saved;
+    room.chat = validChat(msg.savedChat);
     room.fresh = false;
   }
   return { room, id };
@@ -125,7 +135,12 @@ function act(room, id, msg) {
     return {};
   }
   if (seat === null) return { error: 'Essa mesa já tem dois jogadores, você tá só assistindo' };
-  if (msg.t === 'name') {
+  if (msg.t === 'chat') {
+    const text = cleanText(msg.text);
+    if (!text) return {};
+    room.chat.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), seat, text, at: Date.now() });
+    room.chat = room.chat.slice(-60);
+  } else if (msg.t === 'name') {
     room.seats[seat].name = cleanName(msg.name);
   } else if (msg.t === 'newGame') {
     const G = GAMES[msg.game];

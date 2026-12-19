@@ -1,6 +1,6 @@
 # Mesa pra Dois
 
-Jogos de tabuleiro pra duas pessoas jogarem juntas, cada uma no seu celular, por link.
+Jogos de tabuleiro pra duas pessoas jogarem juntas, cada uma no seu celular por link, ou as duas no mesmo celular. Tem conversa dentro da mesa.
 
 Jogos: damas (regra brasileira), quatro em linha, Stop, jogo da velha, forca, reversi, pontinhos,
 batalha naval, pedra papel e tesoura, mancala e jogo da memória.

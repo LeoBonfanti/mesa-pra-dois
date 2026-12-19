@@ -86,6 +86,7 @@ export default {
   name: 'Forca',
   icon: '?',
   blurb: 'Cada um escolhe uma palavra secreta pro outro descobrir.',
+  local: 'cover',
   init: (first) => {
     const s = { round: 0, first, results: [null, null], reveal: null, winner: null, last: null };
     startRound(s);

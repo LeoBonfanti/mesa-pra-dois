@@ -44,6 +44,7 @@ export default {
   name: 'Pontinhos',
   icon: '⁘',
   blurb: 'Feche quadradinhos. Fechou, joga de novo.',
+  local: 'shared',
   init: (first) => ({
     h: grid(N + 1, N), v: grid(N, N + 1), boxes: grid(N, N),
     turn: first, winner: null, last: null,

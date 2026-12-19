@@ -42,6 +42,7 @@ export default {
   name: 'Quatro em linha',
   icon: '◉',
   blurb: 'Solte as fichas e alinhe quatro antes do outro.',
+  local: 'shared',
   init: (first) => ({ grid: grid(R, C), turn: first, winner: null, last: null, line: null }),
   move,
   view: (s) => s,

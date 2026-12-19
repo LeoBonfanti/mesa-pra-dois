@@ -56,6 +56,7 @@ export default {
   name: 'Jogo da memória',
   icon: '❖',
   blurb: 'Ache os pares. Quem lembrar mais, ganha.',
+  local: 'shared',
   init: (first) => {
     const cards = shuffle([...FACES, ...FACES]);
     return {

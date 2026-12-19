@@ -123,6 +123,7 @@ export default {
   name: 'Damas',
   icon: '⛀',
   blurb: 'Regra brasileira: captura obrigatória e dama voa.',
+  local: 'shared',
   init,
   move,
   view: (s) => s,

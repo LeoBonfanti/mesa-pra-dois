@@ -51,6 +51,7 @@ export default {
   name: 'Mancala',
   icon: '◌',
   blurb: 'Semeie as casinhas e encha seu depósito.',
+  local: 'shared',
   init: (first) => ({
     pits: [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0],
     turn: first, winner: null, last: null,

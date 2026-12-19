@@ -60,6 +60,7 @@ export default {
   name: 'Reversi',
   icon: '◐',
   blurb: 'Cerque as peças do outro e vire tudo pra sua cor.',
+  local: 'shared',
   init,
   move,
   view: (s) => s,

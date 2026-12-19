@@ -27,6 +27,7 @@ export default {
   name: 'Jogo da velha',
   icon: '✕',
   blurb: 'Rapidinho, pra decidir quem escolhe o próximo.',
+  local: 'shared',
   init: (first) => ({ cells: Array(9).fill(null), turn: first, winner: null, last: null, line: null }),
   move,
   view: (s) => s,

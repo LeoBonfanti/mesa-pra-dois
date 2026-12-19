@@ -36,6 +36,7 @@ export default {
   name: 'Pedra, papel e tesoura',
   icon: '✊',
   blurb: 'Os dois escolhem escondido. Quem fizer 3 pontos ganha.',
+  local: 'cover',
   init: (first) => ({ choice: [null, null], wins: [0, 0], history: [], turn: null, first, winner: null }),
   move,
   view,
