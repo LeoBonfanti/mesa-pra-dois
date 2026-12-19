@@ -477,7 +477,7 @@ function renderRoom() {
   if (chatBtn) chatBtn.onclick = openChat;
   const s2 = document.getElementById('share2');
   if (s2) s2.onclick = share;
-  $app.querySelectorAll('.emojis button').forEach((b) => (b.onclick = () => send({ t: 'emoji', e: b.dataset.e })));
+  $app.querySelectorAll('.emojis button[data-e]').forEach((b) => (b.onclick = () => send({ t: 'emoji', e: b.dataset.e })));
   $app.querySelectorAll('.game-card').forEach((b) => (b.onclick = () => send({ t: 'newGame', game: b.dataset.game })));
 
   if (G) {
