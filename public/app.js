@@ -26,6 +26,9 @@ const state = {
   status: 'off', // off | connecting | open
   connectingSince: 0,
   retry: 0,
+  mode: 'ws', // ws | poll
+  wsFails: 0,
+  pollGen: 0,
   lastTurnMine: false,
 };
 
@@ -57,22 +60,30 @@ function floatEmoji(e, seat) {
 }
 
 // ---------- conexão ----------
+// Usa WebSocket. Se a rede não deixar, cai pra pedidos HTTP que esperam novidade.
+function httpBase() {
+  const h = location.hostname;
+  const same = h === 'localhost' || h === '127.0.0.1' || h.endsWith('.onrender.com');
+  return same ? location.origin : `https://${BACKEND_HOST}`;
+}
+
 function connect() {
   if (!state.code) return;
+  if (state.mode === 'poll') return startPolling();
   if (state.ws) { state.ws.onclose = null; state.ws.close(); }
   state.status = 'connecting';
   if (!state.connectingSince) state.connectingSince = Date.now();
   render();
+  let opened = false;
   const ws = new WebSocket(wsUrl());
   state.ws = ws;
   ws.onopen = () => {
+    opened = true;
     state.status = 'open';
     state.retry = 0;
+    state.wsFails = 0;
     state.connectingSince = 0;
-    ws.send(JSON.stringify({
-      t: 'hello', room: state.code, clientId, name: store.get('name'),
-      savedScores: store.get('scores_' + state.code),
-    }));
+    ws.send(JSON.stringify(helloMsg()));
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
@@ -80,9 +91,13 @@ function connect() {
     else if (msg.t === 'error') toast(msg.msg);
     else if (msg.t === 'emoji') floatEmoji(msg.e, msg.seat);
   };
-  ws.onerror = () => { state.lastError = 'erro na conexão (' + wsUrl() + ')'; };
   ws.onclose = (ev) => {
     state.lastClose = ev.code;
+    if (!opened && ++state.wsFails >= 2) {
+      state.mode = 'poll';
+      state.ws = null;
+      return startPolling();
+    }
     state.status = 'connecting';
     render();
     const wait = Math.min(1000 * 2 ** state.retry++, 5000);
@@ -90,13 +105,72 @@ function connect() {
   };
 }
 
-function send(obj) {
+const helloMsg = () => ({
+  t: 'hello', room: state.code, clientId, name: store.get('name'),
+  savedScores: store.get('scores_' + state.code),
+});
+
+async function post(body) {
+  const r = await fetch(httpBase() + '/api', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  return { status: r.status, data };
+}
+
+async function startPolling() {
+  const gen = ++state.pollGen;
+  const code = state.code;
+  const alive = () => gen === state.pollGen && state.code === code;
+  state.status = 'connecting';
+  if (!state.connectingSince) state.connectingSince = Date.now();
+  render();
+  let version = -1;
+  let joined = false;
+  while (alive()) {
+    try {
+      if (!joined) {
+        const r = await post(helloMsg());
+        if (r.status !== 200) { if (r.data.error) toast(r.data.error); throw new Error('hello'); }
+        joined = true;
+        state.status = 'open';
+        state.connectingSince = 0;
+        version = r.data.version;
+        if (alive()) onRoom(r.data);
+        continue;
+      }
+      const res = await fetch(`${httpBase()}/poll?room=${encodeURIComponent(code)}&id=${encodeURIComponent(clientId)}&v=${version}`, { cache: 'no-store' });
+      if (!alive()) return;
+      if (res.status === 410) { joined = false; continue; }
+      if (!res.ok) throw new Error('poll');
+      const data = await res.json();
+      if (state.status !== 'open') { state.status = 'open'; state.connectingSince = 0; }
+      for (const e of data.emojis || []) if (e.v > version) floatEmoji(e.e, e.seat);
+      if (data.room.version !== version) { version = data.room.version; onRoom(data.room); }
+    } catch {
+      if (!alive()) return;
+      state.status = 'connecting';
+      render();
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
+async function send(obj) {
+  if (state.mode === 'poll') {
+    try {
+      const r = await post({ ...obj, room: state.code, clientId });
+      if (r.status === 410) { startPolling(); return; }
+      if (r.data.error) toast(r.data.error);
+    } catch { toast('Sem conexão, tentando de novo…'); }
+    return;
+  }
   if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(obj));
   else toast('Sem conexão, tentando de novo…');
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && state.code && (!state.ws || state.ws.readyState > 1)) {
+  if (document.visibilityState === 'visible' && state.code && state.mode === 'ws' && (!state.ws || state.ws.readyState > 1)) {
     state.retry = 0;
     connect();
   }
@@ -147,6 +221,7 @@ async function share() {
 }
 
 function goRoom(code) {
+  state.pollGen++;
   state.code = code;
   state.room = null;
   history.replaceState(null, '', '?mesa=' + code + (PERFIL ? '&perfil=' + PERFIL : ''));
@@ -154,6 +229,7 @@ function goRoom(code) {
 }
 
 function goHome() {
+  state.pollGen++;
   if (state.ws) { state.ws.onclose = null; state.ws.close(); }
   state.ws = null;
   state.code = null;
@@ -259,7 +335,7 @@ function renderConnecting() {
       <div class="spinner" aria-hidden="true"><span class="chip c0"></span><span class="chip c1"></span></div>
       <h1 class="small">Arrumando a mesa…</h1>
       <p class="lead">${slow ? 'O servidor tava dormindo. Na primeira vez do dia ele leva até 1 minuto pra acordar.' : 'Conectando'}</p>
-      ${state.lastClose ? `<p class="note">Tentando de novo (código ${state.lastClose})</p>` : ''}
+
       <button class="btn ghost" id="home">Voltar</button>
     </main>`;
   document.getElementById('home').onclick = goHome;

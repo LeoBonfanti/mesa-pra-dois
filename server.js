@@ -8,6 +8,8 @@ import { GAMES } from './public/games/index.js';
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = process.env.PORT || 3000;
 const EMOJIS = ['💖', '😂', '😤', '🤔', '👏', '😘', '🔥', '😴'];
+const POLL_WAIT = 25000; // quanto um pedido de atualização (modo sem WebSocket) espera por novidade
+const POLL_ONLINE = 40000; // quem fez um pedido há menos que isso conta como online
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -18,50 +20,40 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
-  if (url.pathname === '/stats') {
-    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
-    return res.end(JSON.stringify({ conexoes: wss.clients.size, mesas: rooms.size, upgrades }));
-  }
-  if (url.pathname === '/health') {
-    res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' });
-    return res.end('ok');
-  }
-  let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
-  if (url.pathname === '/' || !fs.existsSync(file) || fs.statSync(file).isDirectory())
-    file = path.join(PUBLIC, 'index.html');
-  res.writeHead(200, {
-    'content-type': MIME[path.extname(file)] || 'application/octet-stream',
-    'cache-control': 'no-cache',
-  });
-  fs.createReadStream(file).pipe(res);
-});
-
+// ---------------- mesas ----------------
 const rooms = new Map();
-let upgrades = 0;
-server.on('upgrade', () => upgrades++);
 
 function getRoom(code) {
   let room = rooms.get(code);
   if (!room) {
     room = {
       code, seats: [null, null], scores: {}, game: null, state: null,
-      first: 0, nextFirst: 0, round: 0, recorded: false, fresh: true, conns: new Set(), touched: Date.now(),
+      first: 0, nextFirst: 0, round: 0, recorded: false, fresh: true,
+      conns: new Set(), // WebSockets abertos
+      polls: new Map(), // clientId -> último pedido no modo sem WebSocket
+      waiting: new Set(), // pedidos esperando novidade
+      version: 0, emojis: [], touched: Date.now(),
     };
     rooms.set(code, room);
   }
   return room;
 }
 
-const online = (room, id) => [...room.conns].some((c) => c.clientId === id && c.readyState === 1);
+const online = (room, id) =>
+  [...room.conns].some((c) => c.clientId === id && c.readyState === 1) ||
+  Date.now() - (room.polls.get(id) || 0) < POLL_ONLINE;
+
+const seatOf = (room, id) => {
+  const i = room.seats.findIndex((s) => s && s.id === id);
+  return i === -1 ? null : i;
+};
 
 function roomView(room, seat) {
   const G = room.game && GAMES[room.game];
   return {
     t: 'room',
     code: room.code,
+    version: room.version,
     you: seat,
     players: room.seats.map((s) => (s ? { name: s.name, online: online(room, s.id) } : null)),
     scores: room.scores,
@@ -73,8 +65,11 @@ function roomView(room, seat) {
 }
 
 function broadcast(room) {
+  room.version++;
   room.touched = Date.now();
-  for (const ws of room.conns) if (ws.readyState === 1) ws.send(JSON.stringify(roomView(room, ws.seat)));
+  for (const ws of room.conns) if (ws.readyState === 1) ws.send(JSON.stringify(roomView(room, seatOf(room, ws.clientId))));
+  for (const w of room.waiting) w();
+  room.waiting.clear();
 }
 
 function record(room) {
@@ -86,20 +81,158 @@ function record(room) {
   else sc[w]++;
 }
 
-function cleanName(n) {
-  return String(n || '').replace(/[<>]/g, '').trim().slice(0, 20) || 'Alguém';
-}
+const cleanName = (n) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 20) || 'Alguém';
 
 function validScores(s) {
   if (!s || typeof s !== 'object') return null;
   const out = {};
-  for (const [k, v] of Object.entries(s)) {
+  for (const [k, v] of Object.entries(s))
     if (GAMES[k] && Array.isArray(v) && v.length === 3 && v.every((n) => Number.isInteger(n) && n >= 0 && n < 10000))
       out[k] = v;
-  }
   return out;
 }
 
+// Entrada na mesa. Devolve a mesa ou uma mensagem de erro.
+function join(msg) {
+  const code = String(msg.room || '').toLowerCase();
+  if (!/^[a-z0-9-]{3,32}$/.test(code)) return { error: 'Código de mesa inválido' };
+  const id = String(msg.clientId || '').slice(0, 64);
+  if (!id) return { error: 'Sem identificação' };
+  const room = getRoom(code);
+  let seat = seatOf(room, id);
+  if (seat === null) {
+    const free = room.seats.findIndex((s) => s === null);
+    if (free !== -1) room.seats[free] = { id, name: cleanName(msg.name) };
+  } else if (msg.name) room.seats[seat].name = cleanName(msg.name);
+  if (room.fresh) {
+    const saved = validScores(msg.savedScores);
+    if (saved) room.scores = saved;
+    room.fresh = false;
+  }
+  return { room, id };
+}
+
+// Ações dentro da mesa, iguais pros dois modos de conexão.
+function act(room, id, msg) {
+  const seat = seatOf(room, id);
+  if (msg.t === 'emoji') {
+    if (!EMOJIS.includes(msg.e) || seat === null) return {};
+    const ev = { t: 'emoji', seat, e: msg.e, v: room.version + 1 };
+    room.emojis.push(ev);
+    room.emojis = room.emojis.slice(-10);
+    for (const c of room.conns) if (c.readyState === 1) c.send(JSON.stringify(ev));
+    broadcast(room);
+    return {};
+  }
+  if (seat === null) return { error: 'Essa mesa já tem dois jogadores, você tá só assistindo' };
+  if (msg.t === 'name') {
+    room.seats[seat].name = cleanName(msg.name);
+  } else if (msg.t === 'newGame') {
+    const G = GAMES[msg.game];
+    if (!G) return { error: 'Jogo desconhecido' };
+    room.game = G.id;
+    room.first = room.nextFirst;
+    room.nextFirst = 1 - room.nextFirst;
+    room.state = G.init(room.first);
+    room.round++;
+    room.recorded = false;
+  } else if (msg.t === 'leaveGame') {
+    room.game = null;
+    room.state = null;
+  } else if (msg.t === 'move') {
+    if (!room.state) return { error: 'Escolha um jogo primeiro' };
+    if (!room.seats[0] || !room.seats[1]) return { error: 'Espera a outra pessoa entrar na mesa' };
+    const r = GAMES[room.game].move(room.state, seat, msg.move);
+    if (r.error) return { error: r.error };
+    room.state = r.state;
+    if (r.quiet) return {};
+    record(room);
+  } else if (msg.t === 'resign') {
+    if (!room.state || room.state.winner !== null) return {};
+    room.state = { ...room.state, winner: 1 - seat, resigned: seat };
+    record(room);
+  } else return {};
+  broadcast(room);
+  return {};
+}
+
+// ---------------- HTTP ----------------
+function json(res, code, obj) {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > 16384) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(data)); } catch { resolve(null); } });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+
+  if (url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    return res.end('ok');
+  }
+  if (url.pathname === '/stats') return json(res, 200, { conexoes: wss.clients.size, mesas: rooms.size });
+
+  // modo sem WebSocket: mandar ação
+  if (url.pathname === '/api' && req.method === 'POST') {
+    const msg = await readBody(req);
+    if (!msg) return json(res, 400, { error: 'Pedido inválido' });
+    if (msg.t === 'hello') {
+      const j = join(msg);
+      if (j.error) return json(res, 400, j);
+      j.room.polls.set(j.id, Date.now());
+      broadcast(j.room);
+      return json(res, 200, roomView(j.room, seatOf(j.room, j.id)));
+    }
+    const room = rooms.get(String(msg.room || '').toLowerCase());
+    if (!room) return json(res, 410, { error: 'Mesa reiniciada, entrando de novo' });
+    const id = String(msg.clientId || '');
+    room.polls.set(id, Date.now());
+    const r = act(room, id, msg);
+    return json(res, r.error ? 400 : 200, r.error ? r : { ok: true });
+  }
+
+  // modo sem WebSocket: esperar novidade
+  if (url.pathname === '/poll') {
+    const room = rooms.get(String(url.searchParams.get('room') || '').toLowerCase());
+    if (!room) return json(res, 410, { error: 'Mesa reiniciada' });
+    const id = String(url.searchParams.get('id') || '');
+    const since = Number(url.searchParams.get('v') || 0);
+    const wasOnline = online(room, id);
+    room.polls.set(id, Date.now());
+    if (!wasOnline) broadcast(room);
+    const reply = () => {
+      if (res.writableEnded) return;
+      room.polls.set(id, Date.now());
+      json(res, 200, { room: roomView(room, seatOf(room, id)), emojis: room.emojis.filter((e) => e.v > since) });
+    };
+    if (room.version > since) return reply();
+    let timer;
+    const done = () => { clearTimeout(timer); reply(); };
+    room.waiting.add(done);
+    timer = setTimeout(() => { room.waiting.delete(done); reply(); }, POLL_WAIT);
+    req.on('close', () => { clearTimeout(timer); room.waiting.delete(done); });
+    return;
+  }
+
+  let file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname)));
+  if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
+  if (url.pathname === '/' || !fs.existsSync(file) || fs.statSync(file).isDirectory())
+    file = path.join(PUBLIC, 'index.html');
+  res.writeHead(200, {
+    'content-type': MIME[path.extname(file)] || 'application/octet-stream',
+    'cache-control': 'no-cache',
+  });
+  fs.createReadStream(file).pipe(res);
+});
+
+// ---------------- WebSocket ----------------
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
 
 wss.on('connection', (ws) => {
@@ -109,77 +242,18 @@ wss.on('connection', (ws) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     const fail = (m) => ws.send(JSON.stringify({ t: 'error', msg: m }));
-
     if (msg.t === 'hello') {
-      const code = String(msg.room || '').toLowerCase();
-      if (!/^[a-z0-9-]{3,32}$/.test(code)) return fail('Código de mesa inválido');
-      const id = String(msg.clientId || '').slice(0, 64);
-      if (!id) return fail('Sem identificação');
+      const j = join(msg);
+      if (j.error) return fail(j.error);
       if (ws.room) ws.room.conns.delete(ws);
-      const room = getRoom(code);
-      ws.room = room;
-      ws.clientId = id;
-      let seat = room.seats.findIndex((s) => s && s.id === id);
-      if (seat === -1) {
-        seat = room.seats.findIndex((s) => s === null);
-        if (seat !== -1) room.seats[seat] = { id, name: cleanName(msg.name) };
-      } else if (msg.name) room.seats[seat].name = cleanName(msg.name);
-      ws.seat = seat === -1 ? null : seat;
-      if (room.fresh) {
-        const saved = validScores(msg.savedScores);
-        if (saved) room.scores = saved;
-        room.fresh = false;
-      }
-      room.conns.add(ws);
-      return broadcast(room);
+      ws.room = j.room;
+      ws.clientId = j.id;
+      j.room.conns.add(ws);
+      return broadcast(j.room);
     }
-
-    const room = ws.room;
-    if (!room) return fail('Entre numa mesa primeiro');
-
-    if (msg.t === 'emoji') {
-      if (!EMOJIS.includes(msg.e) || ws.seat === null) return;
-      for (const c of room.conns) if (c.readyState === 1) c.send(JSON.stringify({ t: 'emoji', seat: ws.seat, e: msg.e }));
-      return;
-    }
-    if (ws.seat === null) return fail('Essa mesa já tem dois jogadores, você tá só assistindo');
-
-    if (msg.t === 'name') {
-      room.seats[ws.seat].name = cleanName(msg.name);
-      return broadcast(room);
-    }
-    if (msg.t === 'newGame') {
-      const G = GAMES[msg.game];
-      if (!G) return fail('Jogo desconhecido');
-      room.game = G.id;
-      room.first = room.nextFirst;
-      room.nextFirst = 1 - room.nextFirst;
-      room.state = G.init(room.first);
-      room.round++;
-      room.recorded = false;
-      return broadcast(room);
-    }
-    if (msg.t === 'leaveGame') {
-      room.game = null;
-      room.state = null;
-      return broadcast(room);
-    }
-    if (msg.t === 'move') {
-      if (!room.state) return fail('Escolha um jogo primeiro');
-      if (!room.seats[0] || !room.seats[1]) return fail('Espera ela entrar na mesa');
-      const r = GAMES[room.game].move(room.state, ws.seat, msg.move);
-      if (r.error) return fail(r.error);
-      room.state = r.state;
-      if (r.quiet) return;
-      record(room);
-      return broadcast(room);
-    }
-    if (msg.t === 'resign') {
-      if (!room.state || room.state.winner !== null) return;
-      room.state = { ...room.state, winner: 1 - ws.seat, resigned: ws.seat };
-      record(room);
-      return broadcast(room);
-    }
+    if (!ws.room) return fail('Entre numa mesa primeiro');
+    const r = act(ws.room, ws.clientId, msg);
+    if (r.error) fail(r.error);
   });
   ws.on('close', () => {
     if (ws.room) {
@@ -196,7 +270,7 @@ setInterval(() => {
     ws.ping();
   }
   const old = Date.now() - 3 * 24 * 3600 * 1000;
-  for (const [code, room] of rooms) if (!room.conns.size && room.touched < old) rooms.delete(code);
+  for (const [code, room] of rooms) if (!room.conns.size && !room.waiting.size && room.touched < old) rooms.delete(code);
 }, 25000);
 
 server.listen(PORT, () => console.log(`Mesa pra Dois na porta ${PORT}`));
