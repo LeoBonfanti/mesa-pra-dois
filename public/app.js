@@ -294,7 +294,7 @@ function renderHome() {
         <span class="chip c0"></span><span class="chip c1"></span><span class="chip c0 small"></span>
       </div>
       <h1>Mesa pra Dois</h1>
-      <p class="lead">Damas, Stop, batalha naval, forca e mais. Cada um no seu celular, jogando junto.</p>
+      <p class="lead">Damas, xadrez, dominó, Stop e mais. Cada um no seu celular ou os dois no mesmo.</p>
       <label class="field">Seu nome
         <input id="name" maxlength="20" autocomplete="nickname" placeholder="Seu apelido" value="${esc(store.get('name') || '')}" />
       </label>

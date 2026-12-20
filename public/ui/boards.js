@@ -8,6 +8,10 @@ import { pitIndex, store } from '../games/mancala.js';
 import { ROUNDS as STOP_ROUNDS, norm, valid as stopValid, roundPoints } from '../games/stop.js';
 import { MAX_ERRORS } from '../games/forca.js';
 import { OPTIONS as JKP, TARGET as JKP_TARGET } from '../games/jokenpo.js';
+import { legalMoves as chessMoves, colorOf, inCheck } from '../games/xadrez.js';
+import { POS as T_POS, legalMoves as trilhaMoves, count as trilhaCount } from '../games/trilha.js';
+import { TILES, fits as dominoFits, pips } from '../games/domino.js';
+import { N as GO_N } from '../games/cinco.js';
 
 const eq = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 const has = (list, p) => list.some((x) => eq(x, p));
@@ -26,7 +30,7 @@ function damas(el, ctx) {
   if (key !== dKey) { dKey = key; dSel = null; }
   const flip = ctx.you === 1 && !ctx.local;
   const legal = ctx.isMyTurn ? damasMoves(v, ctx.you) : [];
-  const capture = legal.length > 0 && legal[0].caps.length > 0;
+  const capture = legal.some((m) => m.caps.length > 0);
   const cand = dSel
     ? legal.filter((m) => eq(m.from, dSel.from) && dSel.prefix.every((p, i) => eq(m.path[i], p)))
     : [];
@@ -80,7 +84,7 @@ function damas(el, ctx) {
 
   const count = (s) => v.board.flat().filter((x) => x && x.p === s).length;
   let note = tally(ctx, count(0), count(1)) + ' peças';
-  if (capture) note = `<b>Captura obrigatória.</b> ${legal[0].caps.length > 1 ? `Tem que pegar ${legal[0].caps.length} peças.` : 'Pegue a peça.'}`;
+  if (capture && !dSel) note = 'Dá pra capturar, mas não é obrigatório.';
   if (dSel && dSel.prefix.length) note = 'Continue a captura: toque na próxima casa.';
   return { note };
 }
@@ -469,4 +473,182 @@ function jokenpo(el, ctx) {
   return { status, note };
 }
 
-export const RENDERERS = { damas, quatro, velha, reversi, pontinhos, naval, mancala, memoria, stop, forca, jokenpo };
+// ---------------- Xadrez ----------------
+const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+const PIECE_NAME = { q: 'dama', r: 'torre', b: 'bispo', n: 'cavalo', p: 'peão', k: 'rei' };
+let xSel = null, xKey = null;
+function xadrez(el, ctx) {
+  const v = ctx.view;
+  const key = JSON.stringify([ctx.round, v.last, v.turn]);
+  if (key !== xKey) { xKey = key; xSel = null; }
+  const you = ctx.you ?? 0;
+  const myColor = colorOf(v, you);
+  const flip = !ctx.local && myColor === 'b';
+  const legal = ctx.isMyTurn ? chessMoves(v, ctx.local ? v.turn : you) : [];
+  const targets = xSel ? legal.filter((m) => eq(m.from, xSel)).map((m) => m.to) : [];
+  const turnColor = colorOf(v, v.turn);
+  const checked = v.check && v.winner === null ? (() => {
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const p = v.board[r][c]; if (p && p.t === 'k' && p.c === turnColor) return [r, c]; }
+    return null;
+  })() : null;
+  let html = '<div class="chess">';
+  for (let vr = 0; vr < 8; vr++)
+    for (let vc = 0; vc < 8; vc++) {
+      const r = flip ? 7 - vr : vr, c = flip ? 7 - vc : vc;
+      const p = v.board[r][c];
+      const pos = [r, c];
+      const cls = ['cs', (r + c) % 2 ? 'dark' : 'light'];
+      if (v.last && (eq(v.last.from, pos) || eq(v.last.to, pos))) cls.push('last');
+      if (xSel && eq(xSel, pos)) cls.push('sel');
+      if (has(targets, pos)) cls.push(p ? 'take' : 'target');
+      if (checked && eq(checked, pos)) cls.push('check');
+      html += `<button class="${cls.join(' ')}" data-r="${r}" data-c="${c}" aria-label="casa ${'abcdefgh'[c]}${8 - r}${p ? ' ' + PIECE_NAME[p.t] : ''}">${p ? `<span class="cp ${p.c}">${GLYPH[p.t]}</span>` : ''}</button>`;
+    }
+  el.innerHTML = html + '</div>';
+  el.querySelectorAll('.cs').forEach((b) => {
+    b.onclick = () => {
+      if (!ctx.isMyTurn) return;
+      const pos = [+b.dataset.r, +b.dataset.c];
+      if (xSel && has(targets, pos)) { const from = xSel; xSel = null; ctx.send({ from, to: pos }); return; }
+      xSel = legal.some((m) => eq(m.from, pos)) ? pos : null;
+      ctx.rerender();
+    };
+  });
+  const colorName = (seat) => (colorOf(v, seat) === 'w' ? 'brancas' : 'pretas');
+  let note = ctx.local
+    ? `${esc(ctx.name(v.white))} joga de brancas.`
+    : `Você joga de ${colorName(you)}.`;
+  if (v.winner === null && v.check) note = `<b>Xeque!</b> ` + note;
+  if (v.winner === 'draw' && v.drawReason) note = `Empate por ${v.drawReason}.`;
+  if (v.winner !== null && v.winner !== 'draw' && v.check) note = 'Xeque-mate!';
+  return { note };
+}
+
+// ---------------- Trilha ----------------
+let tSel = null, tKey = null;
+function trilha(el, ctx) {
+  const v = ctx.view;
+  const key = JSON.stringify([ctx.round, v.last, v.turn, v.remove]);
+  if (key !== tKey) { tKey = key; tSel = null; }
+  const actor = ctx.local ? v.turn : ctx.you ?? 0;
+  const legal = ctx.isMyTurn ? trilhaMoves(v, actor) : [];
+  const S = 46, M = 22, W = 6 * S + 2 * M;
+  const X = (i) => M + T_POS[i][1] * S, Y = (i) => M + T_POS[i][0] * S;
+  const sq = (k) => `<rect class="tl" x="${M + k * S}" y="${M + k * S}" width="${(6 - 2 * k) * S}" height="${(6 - 2 * k) * S}"/>`;
+  let lines = sq(0) + sq(1) + sq(2);
+  for (const [a, b] of [[1, 17], [3, 19], [5, 21], [7, 23]]) lines += `<line class="tl" x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}"/>`;
+  const removeMode = v.remove === actor && ctx.isMyTurn;
+  const can = new Set(), targets = new Set();
+  for (const m of legal) {
+    if (m.type === 'place') targets.add(m.to);
+    if (m.type === 'remove') can.add(m.at);
+    if (m.type === 'move') { if (tSel === m.from) targets.add(m.to); else can.add(m.from); }
+  }
+  if (tSel !== null) can.add(tSel);
+  let pts = '';
+  v.board.forEach((x, i) => {
+    const isLast = v.last && (v.last.to === i);
+    const cls = ['tp', x !== null ? 'p' + x : 'empty', can.has(i) ? (removeMode ? 'kill' : 'can') : '', targets.has(i) ? 'target' : '', tSel === i ? 'sel' : '', isLast ? 'last' : ''].join(' ');
+    pts += `<circle class="${cls}" cx="${X(i)}" cy="${Y(i)}" r="${x !== null ? 15 : 7}" data-i="${i}"/>`;
+    if (targets.has(i) || can.has(i)) pts += `<circle class="hit" cx="${X(i)}" cy="${Y(i)}" r="22" data-i="${i}"/>`;
+  });
+  el.innerHTML = `<svg class="mill" viewBox="0 0 ${W} ${W}">${lines}${pts}</svg>`;
+  el.querySelectorAll('.hit').forEach((h) => {
+    h.onclick = () => {
+      const i = +h.dataset.i;
+      const pick = (type, extra) => ctx.send({ type, ...extra });
+      if (removeMode) return pick('remove', { at: i });
+      if (legal.some((m) => m.type === 'place' && m.to === i)) return pick('place', { to: i });
+      if (tSel !== null && legal.some((m) => m.type === 'move' && m.from === tSel && m.to === i)) { const from = tSel; tSel = null; return pick('move', { from, to: i }); }
+      tSel = legal.some((m) => m.type === 'move' && m.from === i) ? i : null;
+      ctx.rerender();
+    };
+  });
+  const you = ctx.you ?? 0;
+  const pieces = (seat) => `${v.hand[seat] ? `${v.hand[seat]} na mão, ` : ''}${trilhaCount(v.board, seat)} no tabuleiro`;
+  let note = `${ctx.label(you)}: ${pieces(you)}. ${esc(ctx.name(1 - you))}: ${pieces(1 - you)}.`;
+  let status;
+  if (v.remove !== null && v.winner === null) {
+    const who = ctx.local || v.remove !== you ? esc(ctx.name(v.remove)) : 'Você';
+    status = removeMode ? `Trilha! Tire uma peça de ${esc(ctx.name(1 - actor))}` : `${who} fez trilha e vai tirar uma peça`;
+  } else if (ctx.isMyTurn && v.hand[actor] === 0 && trilhaCount(v.board, actor) === 3) note = '<b>Você tem 3 peças: pode pular pra qualquer casa.</b> ' + note;
+  return { status, note };
+}
+
+// ---------------- Dominó ----------------
+const PIP = { 0: [], 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const half = (n) => `<span class="half">${[...Array(9)].map((_, i) => `<i class="${PIP[n].includes(i) ? 'on' : ''}"></i>`).join('')}</span>`;
+const tile = ([a, b], extra = '') => `<span class="tile ${a === b ? 'double' : ''} ${extra}">${half(a)}${half(b)}</span>`;
+let dPick = null, domKey = null;
+function domino(el, ctx) {
+  const v = ctx.view;
+  const you = ctx.you ?? 0, foe = 1 - you;
+  const key = JSON.stringify([ctx.round, v.last, v.turn]);
+  if (key !== domKey) { domKey = key; dPick = null; }
+  const hand = v.hands[you] || [];
+  const myTurn = ctx.isMyTurn;
+  const lastId = v.last && v.last.type === 'play' ? v.last.id : null;
+  const lastTile = lastId !== null ? TILES[lastId] : null;
+  const line = v.line.length
+    ? v.line.map((t) => tile(t, lastTile && ((t[0] === lastTile[0] && t[1] === lastTile[1]) || (t[0] === lastTile[1] && t[1] === lastTile[0])) ? 'fresh' : '')).join('')
+    : '<span class="muted">A mesa tá vazia. Quem começa joga qualquer pedra.</span>';
+  const foeHand = v.hands[foe]
+    ? v.hands[foe].map((id) => tile(TILES[id], 'small')).join('')
+    : '<span class="back"></span>'.repeat(v.counts[foe]);
+  el.innerHTML = `
+    <div class="dom-foe"><span class="muted">${esc(ctx.name(foe))}: ${v.counts[foe]} pedra${v.counts[foe] === 1 ? '' : 's'}</span><div class="dom-backs">${foeHand}</div></div>
+    <div class="dom-line">${line}</div>
+    <p class="muted center">Monte: ${v.pile} pedra${v.pile === 1 ? '' : 's'}</p>
+    <div class="dom-hand">${hand.map((id) => {
+      const f = myTurn ? dominoFits(v, id) : [];
+      return `<button class="tile-btn ${dPick === id ? 'picked' : ''}" data-id="${id}" ${f.length ? '' : 'disabled'} aria-label="pedra ${TILES[id][0]} e ${TILES[id][1]}">${tile(TILES[id])}</button>`;
+    }).join('')}</div>
+    <div class="row-btns" id="dact"></div>`;
+  const act = el.querySelector('#dact');
+  const playable = myTurn && hand.some((id) => dominoFits(v, id).length);
+  if (dPick !== null) {
+    act.innerHTML = `<button class="btn" data-side="L">Pôr na ponta ${v.line[0][0]}</button><button class="btn" data-side="R">Pôr na ponta ${v.line[v.line.length - 1][1]}</button>`;
+    act.querySelectorAll('[data-side]').forEach((b) => (b.onclick = () => { const id = dPick; dPick = null; ctx.send({ type: 'play', id, side: b.dataset.side }); }));
+  } else if (myTurn && !playable && v.winner === null) {
+    act.innerHTML = v.pile ? '<button class="btn primary" id="dbuy">Comprar do monte</button>' : '<button class="btn primary" id="dpass">Passar a vez</button>';
+    const buy = act.querySelector('#dbuy'), pass = act.querySelector('#dpass');
+    if (buy) buy.onclick = () => ctx.send({ type: 'draw' });
+    if (pass) pass.onclick = () => ctx.send({ type: 'pass' });
+  }
+  el.querySelectorAll('.tile-btn').forEach((b) => {
+    b.onclick = () => {
+      const id = +b.dataset.id;
+      const f = dominoFits(v, id);
+      if (f.length === 1 || (f.length === 2 && v.line[0][0] === v.line[v.line.length - 1][1])) return ctx.send({ type: 'play', id, side: f[0] });
+      dPick = dPick === id ? null : id;
+      ctx.rerender();
+    };
+  });
+  let note = '';
+  if (v.last && v.winner === null) {
+    const who = v.last.seat === you && !ctx.local ? 'Você' : esc(ctx.name(v.last.seat));
+    note = v.last.type === 'draw' ? `${who} comprou uma pedra.` : v.last.type === 'pass' ? `${who} passou a vez.` : '';
+  }
+  if (v.winner !== null && v.blocked) note = `Travou. Pontos na mão: ${esc(ctx.label(you))} ${pips(v.hands[you])}, ${esc(ctx.name(foe))} ${pips(v.hands[foe])}.`;
+  if (dPick !== null) note = 'Essa pedra encaixa nas duas pontas. Escolha onde pôr.';
+  return { note };
+}
+
+// ---------------- Cinco em linha ----------------
+function cinco(el, ctx) {
+  const v = ctx.view;
+  const win = v.line || [];
+  let html = `<div class="go" style="--n:${GO_N}">`;
+  for (let r = 0; r < GO_N; r++)
+    for (let c = 0; c < GO_N; c++) {
+      const x = v.grid[r][c];
+      const isLast = v.last && v.last.r === r && v.last.c === c;
+      html += x === null
+        ? `<button class="gc" data-r="${r}" data-c="${c}" ${ctx.isMyTurn ? '' : 'disabled'} aria-label="casa ${r + 1},${c + 1}"></button>`
+        : `<span class="gc"><span class="stone p${x} ${isLast ? 'placed' : ''} ${has(win, [r, c]) ? 'win' : ''}"></span></span>`;
+    }
+  el.innerHTML = html + '</div>';
+  el.querySelectorAll('button.gc').forEach((b) => (b.onclick = () => ctx.send({ r: +b.dataset.r, c: +b.dataset.c })));
+}
+
+export const RENDERERS = { damas, quatro, velha, reversi, pontinhos, naval, mancala, memoria, stop, forca, jokenpo, xadrez, trilha, domino, cinco };

@@ -1,5 +1,6 @@
-// Damas brasileiras: 8x8, peça captura pra trás, captura obrigatória
-// pela lei da maioria (tem que pegar o máximo de peças), dama voa.
+// Damas brasileiras: 8x8, peça captura pra trás, dama voa.
+// Captura livre (pedido do Leo): pode capturar ou mover normal. Quem começa a capturar
+// segue a sequência até não dar mais.
 import { clone, eq, grid, err, checkTurn } from './util.js';
 
 const N = 8;
@@ -59,15 +60,10 @@ function capturesFrom(b, r0, c0) {
 
 export function legalMoves(state, seat) {
   const b = state.board;
-  let caps = [];
+  const moves = [];
   for (let r = 0; r < N; r++)
     for (let c = 0; c < N; c++)
-      if (b[r][c] && b[r][c].p === seat) caps.push(...capturesFrom(b, r, c));
-  if (caps.length) {
-    const max = Math.max(...caps.map((m) => m.caps.length));
-    return caps.filter((m) => m.caps.length === max);
-  }
-  const moves = [];
+      if (b[r][c] && b[r][c].p === seat) moves.push(...capturesFrom(b, r, c));
   const fwd = seat === 0 ? -1 : 1;
   for (let r = 0; r < N; r++)
     for (let c = 0; c < N; c++) {
@@ -122,7 +118,7 @@ export default {
   id: 'damas',
   name: 'Damas',
   icon: '⛀',
-  blurb: 'Regra brasileira: captura obrigatória e dama voa.',
+  blurb: 'Regra brasileira com dama que voa. Capturar é opcional.',
   local: 'shared',
   init,
   move,
